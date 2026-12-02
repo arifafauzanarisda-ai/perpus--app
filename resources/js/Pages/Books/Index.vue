@@ -1,106 +1,123 @@
+
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Link, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
-// 'ref' baru ditambahkan: dipakai untuk menyimpan ketikan pengguna pada kotak pencarian
+import { Head, Link, router } from '@inertiajs/vue3'
 
-const props = defineProps({
+defineProps({
     books: Object,
-    search: String, // menerima kata kunci terakhir yang dikirim dari Langkah 7
-});
+    search: String
+})
 
-// Nilai awal kotak pencarian diisi dari props.search, bukan selalu kosong
-const keyword = ref(props.search);
-
-// Function baru: dijalankan saat pengguna menekan Enter pada kotak pencarian
-function cari() {
-    // router.get mengarahkan ke /books dengan tambahan ?search=..., memicu index() di Langkah 7
-    router.get('/books', { search: keyword.value });
-}
-
-function hapus(id) {
-    if (confirm('Yakin ingin menghapus buku ini?')) {
-        router.delete(route('books.destroy', id));
+function hapusBuku(id) {
+    if (confirm('Apakah Anda yakin ingin menghapus buku ini?')) {
+        router.delete(`/books/${id}`)
     }
 }
 </script>
 
 <template>
-    <AuthenticatedLayout>
-        <h1>Data Buku</h1>
+    <Head title="Data Buku" />
 
-        <!-- Flash message baru: $page.props.flash tersedia karena Langkah 5 -->
-        <div v-if="$page.props.flash.success">
-            {{ $page.props.flash.success }}
-        </div>
+    <div class="container p-4">
+        <h1 class="text-2xl font-bold mb-4">Data Buku</h1>
 
-        <Link href="/books/create">+ Tambah Buku</Link>
-
-        <!-- Enter memanggil cari() -->
-        <input
-            v-model="keyword"
-            @keyup.enter="cari"
-            type="text"
-            placeholder="Cari judul atau pengarang..."
+        <Link
+            href="/books/create"
+            class="bg-blue-600 text-white px-4 py-2 rounded"
         >
+            + Tambah Buku
+        </Link>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>Kode</th>
-                    <th>Judul</th>
-                    <th>Pengarang</th>
-                    <th>Stok</th>
-                    <th>Aksi</th>
-                    <!-- kolom baru untuk tombol Edit dan Hapus -->
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="book in books.data" :key="book.id">
-                    <td>{{ book.kode_buku }}</td>
-                    <td>{{ book.judul }}</td>
-                    <td>{{ book.pengarang }}</td>
-                    <td>{{ book.stok }}</td>
-                    <td>
-                        <!-- Link menuju form edit, mengarah ke Books/Edit.vue (Langkah 3) -->
-                        <Link :href="`/books/${book.id}/edit`">Edit</Link>
-                        <!-- @click memanggil function hapus() yang baru ditambahkan di atas -->
-                        <button @click="hapus(book.id)">Hapus</button>
-                    </td>
-                </tr>
+        <form action="/books" method="GET" class="my-4 flex gap-2">
+            <input
+                type="text"
+                name="search"
+                :value="search"
+                placeholder="Cari kode buku, judul, atau pengarang..."
+                class="border p-2 rounded flex-1"
+            />
 
-                <!-- Pesan jika tidak ada data (atau hasil pencarian kosong) -->
-                <tr v-if="books.data.length === 0">
-                    <td colspan="5" class="text-center text-gray-500">
-                        Tidak ada data buku.
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-
-        <!-- Navigasi paginasi: 10 data per halaman, kata kunci pencarian ikut terbawa -->
-        <div class="mt-4 flex items-center justify-between">
-            <Link
-                v-if="books.prev_page_url"
-                :href="books.prev_page_url"
-                class="rounded border px-3 py-1 hover:bg-gray-100"
+            <button
+                type="submit"
+                class="bg-gray-700 text-white px-4 py-2 rounded"
             >
-                &larr; Sebelumnya
-            </Link>
-            <span v-else class="px-3 py-1 text-gray-400">&larr; Sebelumnya</span>
+                Cari
+            </button>
+        </form>
 
-            <span class="text-sm text-gray-600">
-                Halaman {{ books.current_page }} dari {{ books.last_page }}
-            </span>
+        <div class="overflow-x-auto">
+            <table class="w-full border-collapse border">
+                <thead>
+                    <tr class="bg-gray-200">
+                        <th class="border p-2">No</th>
+                        <th class="border p-2">Kode Buku</th>
+                        <th class="border p-2">Judul</th>
+                        <th class="border p-2">Pengarang</th>
+                        <th class="border p-2">Penerbit</th>
+                        <th class="border p-2">Tahun</th>
+                        <th class="border p-2">Stok</th>
+                        <th class="border p-2">Aksi</th>
+                    </tr>
+                </thead>
 
-            <Link
-                v-if="books.next_page_url"
-                :href="books.next_page_url"
-                class="rounded border px-3 py-1 hover:bg-gray-100"
-            >
-                Berikutnya &rarr;
-            </Link>
-            <span v-else class="px-3 py-1 text-gray-400">Berikutnya &rarr;</span>
+                <tbody>
+                    <tr
+                        v-for="(book, index) in books.data"
+                        :key="book.id"
+                    >
+                        <td class="border p-2">
+                            {{ (books.from || 1) + index }}
+                        </td>
+                        <td class="border p-2">{{ book.kode_buku }}</td>
+                        <td class="border p-2">{{ book.judul }}</td>
+                        <td class="border p-2">{{ book.pengarang }}</td>
+                        <td class="border p-2">
+                            {{ book.penerbit || '-' }}
+                        </td>
+                        <td class="border p-2">
+                            {{ book.tahun || '-' }}
+                        </td>
+                        <td class="border p-2">{{ book.stok }}</td>
+                        <td class="border p-2 whitespace-nowrap">
+                            <Link
+                                :href="`/books/${book.id}/edit`"
+                                class="bg-yellow-500 text-white px-2 py-1 rounded"
+                            >
+                                Edit
+                            </Link>
+
+                            <button
+                                @click="hapusBuku(book.id)"
+                                class="bg-red-600 text-white px-2 py-1 rounded ml-1"
+                            >
+                                Hapus
+                            </button>
+                        </td>
+                    </tr>
+
+                    <tr v-if="books.data.length === 0">
+                        <td
+                            colspan="8"
+                            class="border p-3 text-center"
+                        >
+                            Data buku belum tersedia.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
-    </AuthenticatedLayout>
+
+        <div class="mt-4 flex gap-2">
+            <Link
+                v-for="(link, index) in books.links"
+                :key="index"
+                :href="link.url || '#'"
+                v-html="link.label"
+                class="border px-3 py-1 rounded"
+                :class="{
+                    'bg-blue-600 text-white': link.active,
+                    'text-gray-400 pointer-events-none': !link.url
+                }"
+            />
+        </div>
+    </div>
 </template>
