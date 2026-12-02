@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Member;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 
 class MemberController extends Controller
 {
@@ -20,15 +19,56 @@ class MemberController extends Controller
                   ->orWhere('nis_nim', 'like', "%{$search}%");
             });
         })
-        ->latest()
-        ->paginate(10)
-        ->withQueryString();
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return inertia('Members/Index', [
             'members' => $members,
             'search' => $request->search,
         ]);
     }
+
+    /**
+     * Endpoint JSON untuk Live Search anggota.
+     */
+    public function search(Request $request)
+{
+    $kataKunci = $request->query('q', '');
+
+    $members = Member::where(function ($query) use ($kataKunci) {
+        $query->where('nama', 'like', "%{$kataKunci}%")
+              ->orWhere('nis_nim', 'like', "%{$kataKunci}%");
+    })
+        ->latest()
+        ->limit(10)
+        ->get(['id', 'nama', 'nis_nim', 'no_hp', 'foto']);
+
+    return response()->json($members);
+}
+
+
+public function cekNis(Request $request)
+{
+    // NIS/NIM yang sedang diketik
+    $nisNim = $request->query('nis_nim', '');
+
+    // ID anggota yang diabaikan ketika melakukan edit
+    $abaikanId = $request->query('abaikan');
+
+    // Periksa apakah NIS/NIM sudah digunakan anggota lain
+    $sudahDipakai = Member::where('nis_nim', $nisNim)
+        ->when($abaikanId, function ($query, $id) {
+            $query->where('id', '!=', $id);
+        })
+        ->exists();
+
+    // Kirim hasil dalam bentuk JSON
+    return response()->json([
+        'tersedia' => !$sudahDipakai,
+    ]);
+}
+
 
     /**
      * Menampilkan form tambah anggota.
@@ -75,7 +115,7 @@ class MemberController extends Controller
     }
 
     /**
-     * Menampilkan form edit.
+     * Menampilkan form edit anggota.
      */
     public function edit(string $id)
     {

@@ -1,161 +1,287 @@
 
 <script setup>
-import { Head, Link, router } from '@inertiajs/vue3'
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Link, router } from '@inertiajs/vue3';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 
-defineProps({
+const props = defineProps({
     members: Object,
     search: String,
-})
+});
 
-const hapusAnggota = (id) => {
-    if (confirm('Apakah kamu yakin ingin menghapus data anggota ini?')) {
-        router.delete(`/members/${id}`)
+// Kata kunci pencarian
+const keyword = ref(props.search ?? '');
+
+// Data hasil pencarian
+const hasilCari = ref(null);
+const sedangMencari = ref(false);
+const pesanError = ref('');
+
+// Timer debounce dan pembatalan request
+let timer = null;
+let permintaan = null;
+
+// Data anggota yang ditampilkan
+const daftarAnggota = computed(() => {
+    return hasilCari.value ?? props.members.data ?? [];
+});
+
+// Mengambil hasil pencarian dari server
+async function ambilHasil() {
+    // Batalkan permintaan sebelumnya
+    if (permintaan) {
+        permintaan.abort();
+    }
+
+    const controller = new AbortController();
+    permintaan = controller;
+
+    sedangMencari.value = true;
+    pesanError.value = '';
+
+    try {
+        const respons = await axios.get(route('members.search'), {
+            params: {
+                q: keyword.value.trim(),
+            },
+            signal: controller.signal,
+        });
+
+        hasilCari.value = respons.data;
+    } catch (error) {
+        // Abaikan permintaan yang sengaja dibatalkan
+        if (
+            error.code === 'ERR_CANCELED' ||
+            axios.isCancel(error)
+        ) {
+            return;
+        }
+
+        pesanError.value =
+            'Pencarian gagal. Muat ulang halaman, lalu coba lagi.';
+    } finally {
+        // Jangan mengubah status request terbaru
+        if (permintaan === controller) {
+            sedangMencari.value = false;
+            permintaan = null;
+        }
     }
 }
+
+// Pencarian otomatis ketika pengguna mengetik
+watch(keyword, (nilai) => {
+    clearTimeout(timer);
+
+    // Jika kotak pencarian dikosongkan
+    if (nilai.trim() === '') {
+        if (permintaan) {
+            permintaan.abort();
+            permintaan = null;
+        }
+
+        hasilCari.value = null;
+        sedangMencari.value = false;
+        pesanError.value = '';
+
+        return;
+    }
+
+    // Debounce selama 300 milidetik
+    timer = setTimeout(() => {
+        ambilHasil();
+    }, 300);
+});
+
+// Menghapus data anggota
+function hapus(id) {
+    if (confirm('Yakin ingin menghapus anggota ini?')) {
+        router.delete(route('members.destroy', id), {
+            onSuccess: () => {
+                if (keyword.value.trim() !== '') {
+                    ambilHasil();
+                }
+            },
+        });
+    }
+}
+
+// Membersihkan timer dan request saat halaman ditinggalkan
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
+    }
+});
 </script>
 
 <template>
-    <Head title="Data Anggota" />
+    <AuthenticatedLayout>
+        <div class="p-4">
 
-    <div class="min-h-screen bg-gray-100 py-8">
-        <div class="mx-auto max-w-6xl rounded-lg bg-white p-6 shadow">
+            <!-- Judul halaman -->
+            <h1 class="text-xl font-bold mb-4">
+                Data Anggota
+            </h1>
 
-            <div class="mb-6">
-                <h1 class="text-2xl font-bold text-gray-800">
-                    Data Anggota
-                </h1>
-                <p class="mt-1 text-sm text-gray-500">
-                    Daftar anggota perpustakaan.
-                </p>
+            <!-- Pesan sukses -->
+            <div
+                v-if="$page.props.flash.success"
+                class="my-2 text-green-700"
+            >
+                {{ $page.props.flash.success }}
             </div>
 
-            <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <form action="/members" method="GET" class="flex gap-2">
-                    <input
-                        type="text"
-                        name="search"
-                        :value="search"
-                        placeholder="Cari nama atau NIS/NIM..."
-                        class="rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
-                    />
-
-                    <button
-                        type="submit"
-                        class="rounded-md bg-gray-700 px-4 py-2 text-white hover:bg-gray-800"
-                    >
-                        Cari
-                    </button>
-                </form>
+            <!-- Tombol tambah dan pencarian -->
+            <div class="my-3 flex flex-wrap items-center gap-3">
 
                 <Link
                     href="/members/create"
-                    class="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                    class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
                 >
                     + Tambah Anggota
                 </Link>
+
+                <!-- Kolom pencarian -->
+                <input
+                    v-model="keyword"
+                    type="text"
+                    placeholder="Ketik nama atau NIS/NIM..."
+                    class="rounded border border-gray-300 px-3 py-2"
+                >
+
+                <!-- Indikator pencarian -->
+                <span
+                    v-if="sedangMencari"
+                    class="text-gray-500"
+                >
+                    Mencari...
+                </span>
             </div>
 
+            <!-- Pesan jika pencarian gagal -->
+            <div
+                v-if="pesanError"
+                class="my-2 text-red-600"
+            >
+                {{ pesanError }}
+            </div>
+
+            <!-- Tabel data anggota -->
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse border border-gray-300">
-                    <thead>
-                        <tr class="bg-gray-200 text-gray-800">
-                            <th class="border p-3">No</th>
-                            <th class="border p-3">Foto</th>
-                            <th class="border p-3">Nama</th>
-                            <th class="border p-3">NIS/NIM</th>
-                            <th class="border p-3">No HP</th>
-                            <th class="border p-3">Aksi</th>
+
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="border px-3 py-2">Foto</th>
+                            <th class="border px-3 py-2">NIS/NIM</th>
+                            <th class="border px-3 py-2">Nama</th>
+                            <th class="border px-3 py-2">No. HP</th>
+                            <th class="border px-3 py-2">Aksi</th>
                         </tr>
                     </thead>
 
                     <tbody>
+                        <!-- Menampilkan daftar anggota -->
                         <tr
-                            v-for="(member, index) in members.data"
+                            v-for="member in daftarAnggota"
                             :key="member.id"
                             class="hover:bg-gray-50"
                         >
-                            <td class="border p-3 text-center">
-                                {{ (members.from || 1) + index }}
-                            </td>
-
-                            <td class="border p-3 text-center">
+                            <!-- Foto anggota -->
+                            <td class="border px-3 py-2 text-center">
                                 <img
                                     v-if="member.foto"
                                     :src="`/storage/${member.foto}`"
-                                    alt="Foto Anggota"
-                                    class="mx-auto h-14 w-14 rounded-full border object-cover"
-                                />
+                                    alt="Foto anggota"
+                                    class="mx-auto h-16 w-16 rounded object-cover"
+                                >
 
-                                <span v-else class="text-sm text-gray-400">
-                                    Belum ada foto
+                                <span v-else>
+                                    -
                                 </span>
                             </td>
 
-                            <td class="border p-3">
+                            <!-- NIS/NIM -->
+                            <td class="border px-3 py-2">
+                                {{ member.nis_nim }}
+                            </td>
+
+                            <!-- Nama -->
+                            <td class="border px-3 py-2">
                                 {{ member.nama }}
                             </td>
 
-                            <td class="border p-3">
-                                {{ member.nis_nim || '-' }}
+                            <!-- Nomor HP -->
+                            <td class="border px-3 py-2">
+                                {{ member.no_hp }}
                             </td>
 
-                            <td class="border p-3">
-                                {{ member.no_hp || '-' }}
-                            </td>
-
-                            <td class="border p-3">
-                                <div class="flex flex-wrap justify-center gap-2">
-                                    <Link
-                                        :href="`/members/${member.id}`"
-                                        class="rounded-md bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600"
-                                    >
-                                        Detail
-                                    </Link>
+                            <!-- Tombol aksi -->
+                            <td class="border px-3 py-2 text-center">
+                                <div class="flex justify-center gap-2">
 
                                     <Link
                                         :href="`/members/${member.id}/edit`"
-                                        class="rounded-md bg-yellow-500 px-3 py-1 text-sm text-white hover:bg-yellow-600"
+                                        class="rounded bg-yellow-500 px-3 py-1 text-white hover:bg-yellow-600"
                                     >
                                         Edit
                                     </Link>
 
                                     <button
                                         type="button"
-                                        @click="hapusAnggota(member.id)"
-                                        class="rounded-md bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-700"
+                                        @click="hapus(member.id)"
+                                        class="rounded bg-red-600 px-3 py-1 text-white hover:bg-red-700"
                                     >
                                         Hapus
                                     </button>
+
                                 </div>
                             </td>
                         </tr>
 
-                        <tr v-if="members.data.length === 0">
+                        <!-- Pesan jika data kosong -->
+                        <tr v-if="daftarAnggota.length === 0">
                             <td
-                                colspan="6"
-                                class="border p-4 text-center text-gray-500"
+                                colspan="5"
+                                class="border px-3 py-4 text-center text-gray-500"
                             >
-                                Data anggota belum tersedia.
+                                {{
+                                    keyword.trim() !== ''
+                                        ? 'Tidak ada anggota yang ditemukan.'
+                                        : 'Belum ada data anggota.'
+                                }}
                             </td>
                         </tr>
                     </tbody>
+
                 </table>
             </div>
 
-            <div class="mt-5 flex flex-wrap gap-2">
-                <Link
-                    v-for="(link, index) in members.links"
-                    :key="index"
-                    :href="link.url || '#'"
-                    v-html="link.label"
-                    class="rounded border px-3 py-2 text-sm"
-                    :class="{
-                        'bg-blue-600 text-white': link.active,
-                        'pointer-events-none text-gray-400': !link.url,
-                    }"
-                />
+            <!-- Pagination daftar bawaan -->
+            <div
+                v-if="hasilCari === null"
+                class="mt-4 flex flex-wrap gap-3"
+            >
+                <template
+                    v-for="link in members.links"
+                    :key="link.label"
+                >
+                    <Link
+                        v-if="link.url"
+                        :href="link.url"
+                        v-html="link.label"
+                    />
+
+                    <span
+                        v-else
+                        v-html="link.label"
+                        class="text-gray-400"
+                    />
+                </template>
             </div>
 
         </div>
-    </div>
+    </AuthenticatedLayout>
 </template>
