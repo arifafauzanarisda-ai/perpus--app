@@ -6,6 +6,7 @@ use App\Http\Controllers\BookController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\LoanController;
+use App\Http\Controllers\DashboardController;
 
 // Halaman utama
 Route::get('/', [HomeController::class, 'index']);
@@ -17,11 +18,7 @@ Route::get('/tentang', [HomeController::class, 'tentang']);
 Route::get('/kontak', [HomeController::class, 'kontak']);
 
 // Halaman dashboard (tujuan redirect setelah login, dipakai juga oleh AuthenticatedLayout)
-Route::middleware(['auth'])->group(function () {
-    Route::get('/dashboard', fn () => inertia('Dashboard', [
-        'laravelVersion' => app()->version(),
-    ]))->name('dashboard');
-});
+Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth','verified'])->name('dashboard');
 
 // Halaman profil (dipakai dropdown pengguna di AuthenticatedLayout)
 Route::middleware(['auth'])->group(function () {
@@ -39,6 +36,7 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('books', BookController::class);
     Route::resource('members', MemberController::class);
     Route::resource('loans', LoanController::class);
+    Route::patch('loans/{loan}/kembalikan', [LoanController::class, 'kembalikan'])->name('loans.kembalikan');
 });
 
 // Memuat route autentikasi Laravel Breeze
